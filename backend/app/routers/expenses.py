@@ -59,7 +59,7 @@ def can_reject_expense(expense, current_user):
 
 
 def can_archive_expense(expense, current_user):
-    return is_reviewer(current_user) and expense.status == ExpenseStatus.APPROVED
+    return is_admin(current_user) and expense.status == ExpenseStatus.APPROVED
 
 
 @router.get("", response_model=List[ExpenseOut])
@@ -186,13 +186,13 @@ def reject_expense(expense_id: int, data: ExpenseReject, db: Session = Depends(g
 
 @router.post("/{expense_id}/archive", response_model=ExpenseOut)
 def archive_expense(expense_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    if not is_reviewer(current_user):
-        raise HTTPException(status_code=403, detail="无权归档")
+    if not is_admin(current_user):
+        raise HTTPException(status_code=403, detail="仅管理员可归档")
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
         raise HTTPException(status_code=404, detail="费用记录不存在")
     if e.status != ExpenseStatus.APPROVED:
-        raise HTTPException(status_code=400, detail="仅已审核状态可归档")
+        raise HTTPException(status_code=400, detail="仅已审核通过状态可归档")
     e.status = ExpenseStatus.ARCHIVED
     e.archived_at = datetime.now()
     db.commit()

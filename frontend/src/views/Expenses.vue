@@ -35,7 +35,7 @@
       show-icon
       style="margin-bottom: 12px;"
       title="财务审核工作台"
-      description="您当前为财务审核角色，请认真核对费用信息，可审核通过或驳回（需填写原因），已通过的费用可归档。"
+      description="您当前为财务审核角色，请认真核对费用信息，可审核通过或驳回（需填写原因）。已通过的费用由管理员进行归档。"
     />
     <el-alert
       v-if="isAdmin"
@@ -44,7 +44,7 @@
       show-icon
       style="margin-bottom: 12px;"
       title="管理员工作台"
-      description="您拥有最高管理权限，可审核费用，也可编辑删除异常数据。请谨慎操作。"
+      description="您拥有最高管理权限，可审核费用，可编辑删除异常数据，已通过的费用由您进行归档。请谨慎操作。"
     />
 
     <el-table :data="filteredList" size="small" border>
@@ -279,7 +279,7 @@ function showApproveButtons(row) {
 }
 
 function showArchiveButton(row) {
-  if (!isReviewer.value) return false
+  if (!isAdmin.value) return false
   return row.status === 'approved'
 }
 
