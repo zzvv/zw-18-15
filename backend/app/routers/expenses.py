@@ -94,6 +94,8 @@ def get_expense(expense_id: int, db: Session = Depends(get_db), current_user=Dep
 
 @router.post("", response_model=ExpenseOut)
 def create_expense(data: ExpenseCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+    if is_reviewer(current_user):
+        raise HTTPException(status_code=403, detail="财务审核人和管理员无需录入费用，仅提交人可新增")
     e = Expense(**data.dict(), status=ExpenseStatus.DRAFT, submitter_id=current_user.id)
     db.add(e)
     db.commit()
