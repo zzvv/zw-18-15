@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 from sqlalchemy import func
 from app.core.database import get_db
-from app.models.models import Vehicle, Driver, DispatchOrder, Expense, MaintenanceRecord
+from app.models.models import Vehicle, Driver, DispatchOrder, Expense, ExpenseStatus, MaintenanceRecord
 from app.routers.auth import get_current_user
 
 router = APIRouter()
@@ -19,7 +19,10 @@ def dashboard(db: Session = Depends(get_db), current_user=Depends(get_current_us
     today = datetime.now().replace(hour=0, minute=0, second=0)
     completed_today = db.query(DispatchOrder).filter(DispatchOrder.status == "completed", DispatchOrder.actual_end >= today).count()
     month_start = today.replace(day=1)
-    expenses_month = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(Expense.date >= month_start).scalar()
+    expenses_month = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(
+        Expense.date >= month_start,
+        Expense.status.in_([ExpenseStatus.APPROVED, ExpenseStatus.ARCHIVED])
+    ).scalar()
 
     # Mileage trend (last 7 days)
     mileage_trend = []
@@ -39,7 +42,11 @@ def dashboard(db: Session = Depends(get_db), current_user=Depends(get_current_us
     for i in range(5, -1, -1):
         m_start = (today.replace(day=1) - timedelta(days=i*30)).replace(day=1)
         m_end = m_start + timedelta(days=32)
-        amt = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(Expense.date >= m_start, Expense.date < m_end).scalar()
+        amt = db.query(func.coalesce(func.sum(Expense.amount), 0)).filter(
+            Expense.date >= m_start,
+            Expense.date < m_end,
+            Expense.status.in_([ExpenseStatus.APPROVED, ExpenseStatus.ARCHIVED])
+        ).scalar()
         expense_trend.append({"month": m_start.strftime("%Y-%m"), "amount": float(amt or 0)})
 
     # Upcoming maintenance (7 days)

@@ -41,6 +41,13 @@ class ExpenseType(str, enum.Enum):
     INSURANCE = "insurance"
     OTHER = "other"
 
+class ExpenseStatus(str, enum.Enum):
+    DRAFT = "draft"
+    SUBMITTED = "submitted"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    ARCHIVED = "archived"
+
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True, index=True)
@@ -136,5 +143,15 @@ class Expense(Base):
     date = Column(DateTime)
     mileage = Column(Integer)
     remark = Column(Text)
+    status = Column(Enum(ExpenseStatus), default=ExpenseStatus.DRAFT)
+    submitter_id = Column(Integer, ForeignKey("users.id"))
+    reviewer_id = Column(Integer, ForeignKey("users.id"))
+    reject_reason = Column(Text)
+    submitted_at = Column(DateTime)
+    reviewed_at = Column(DateTime)
+    archived_at = Column(DateTime)
     created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
     vehicle = relationship("Vehicle")
+    submitter = relationship("User", foreign_keys=[submitter_id])
+    reviewer = relationship("User", foreign_keys=[reviewer_id])

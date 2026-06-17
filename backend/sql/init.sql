@@ -95,14 +95,25 @@ CREATE TABLE IF NOT EXISTS expenses (
     date DATETIME,
     mileage INT,
     remark TEXT,
+    status ENUM('draft','submitted','approved','rejected','archived') DEFAULT 'draft',
+    submitter_id INT,
+    reviewer_id INT,
+    reject_reason TEXT,
+    submitted_at DATETIME,
+    reviewed_at DATETIME,
+    archived_at DATETIME,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (vehicle_id) REFERENCES vehicles(id)
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles(id),
+    FOREIGN KEY (submitter_id) REFERENCES users(id),
+    FOREIGN KEY (reviewer_id) REFERENCES users(id)
 );
 
 INSERT INTO users (username, password_hash, real_name, phone, role) VALUES
 ('admin', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYA.qGZvKG6G', '系统管理员', '13800138000', 'admin'),
 ('dispatcher1', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYA.qGZvKG6G', '调度员张', '13800138001', 'dispatcher'),
-('driver1', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYA.qGZvKG6G', '司机李', '13800138002', 'driver');
+('driver1', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYA.qGZvKG6G', '司机李', '13800138002', 'driver'),
+('finance1', '$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.VTtYA.qGZvKG6G', '财务王', '13800138003', 'finance');
 
 INSERT INTO vehicles (plate_no, brand, model, color, displacement, fuel_type, fuel_consumption_std, purchase_date, initial_mileage, current_mileage, annual_inspection_date, insurance_date) VALUES
 ('京A12345', '大众', '帕萨特', '黑色', '2.0T', '汽油', 8.5, '2022-03-15', 0, 45200, '2025-03-15', '2025-03-15'),
@@ -129,10 +140,13 @@ INSERT INTO maintenance_records (vehicle_id, maintenance_type, scheduled_date, a
 (5, 'insurance', '2024-06-15', NULL, 100000, 4500.00, '交强险+商业险续保', '保险公司', 'scheduled'),
 (3, 'maintenance', '2024-05-15', '2024-05-15', 28000, 800.00, '常规保养', '4S店', 'completed');
 
-INSERT INTO expenses (vehicle_id, expense_type, amount, date, mileage, remark) VALUES
-(1, 'fuel', 380.00, '2024-06-01', 45450, '客户接待往返'),
-(2, 'fuel', 520.00, '2024-06-01', 69480, '天津出差往返'),
-(1, 'toll', 25.00, '2024-06-01', 45450, '机场高速'),
-(2, 'toll', 85.00, '2024-06-01', 69480, '京津高速往返'),
-(1, 'parking', 45.00, '2024-06-01', 45450, '机场停车'),
-(3, 'fuel', 280.00, '2024-06-02', 28500, '校园招聘');
+INSERT INTO expenses (vehicle_id, expense_type, amount, date, mileage, remark, status, submitter_id, submitted_at, reviewer_id, reviewed_at) VALUES
+(1, 'fuel', 380.00, '2024-06-01', 45450, '客户接待往返', 'approved', 2, '2024-06-01 10:00:00', 4, '2024-06-01 14:00:00'),
+(2, 'fuel', 520.00, '2024-06-01', 69480, '天津出差往返', 'submitted', 2, '2024-06-01 18:00:00', NULL, NULL),
+(1, 'toll', 25.00, '2024-06-01', 45450, '机场高速', 'rejected', 2, '2024-06-01 10:30:00', 4, '2024-06-01 15:00:00'),
+(2, 'toll', 85.00, '2024-06-01', 69480, '京津高速往返', 'draft', 3, NULL, NULL, NULL),
+(1, 'parking', 45.00, '2024-06-01', 45450, '机场停车', 'archived', 2, '2024-05-20 10:00:00', 4, '2024-05-20 14:00:00'),
+(3, 'fuel', 280.00, '2024-06-02', 28500, '校园招聘', 'approved', 3, '2024-06-02 19:00:00', 4, '2024-06-02 20:00:00');
+
+UPDATE expenses SET reject_reason = '请提供过路费发票照片' WHERE id = 3;
+UPDATE expenses SET archived_at = '2024-05-25 10:00:00' WHERE id = 5;

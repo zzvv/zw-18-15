@@ -176,8 +176,18 @@ class ExpenseOut(BaseModel):
     date: Optional[datetime] = None
     mileage: Optional[int] = None
     remark: Optional[str] = None
+    status: str
+    submitter_id: Optional[int] = None
+    reviewer_id: Optional[int] = None
+    reject_reason: Optional[str] = None
+    submitted_at: Optional[datetime] = None
+    reviewed_at: Optional[datetime] = None
+    archived_at: Optional[datetime] = None
     created_at: datetime
+    updated_at: datetime
     vehicle: Optional[VehicleOut] = None
+    submitter: Optional[UserOut] = None
+    reviewer: Optional[UserOut] = None
 
     class Config:
         from_attributes = True
@@ -189,6 +199,17 @@ class ExpenseCreate(BaseModel):
     date: Optional[datetime] = None
     mileage: Optional[int] = None
     remark: Optional[str] = None
+
+class ExpenseUpdate(BaseModel):
+    vehicle_id: Optional[int] = None
+    expense_type: Optional[str] = None
+    amount: Optional[Decimal] = None
+    date: Optional[datetime] = None
+    mileage: Optional[int] = None
+    remark: Optional[str] = None
+
+class ExpenseReject(BaseModel):
+    reject_reason: str
 
 class DashboardStats(BaseModel):
     total_vehicles: int
