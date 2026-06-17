@@ -10,14 +10,56 @@ from app.routers.auth import get_current_user
 router = APIRouter()
 
 
-def can_manage_all(current_user):
-    return current_user.role in [UserRole.ADMIN, UserRole.FINANCE]
+def is_admin(current_user):
+    return current_user.role == UserRole.ADMIN
 
 
-def can_edit(expense, current_user):
-    if can_manage_all(current_user):
+def is_finance(current_user):
+    return current_user.role == UserRole.FINANCE
+
+
+def is_reviewer(current_user):
+    return is_admin(current_user) or is_finance(current_user)
+
+
+def is_submitter(expense, current_user):
+    return expense.submitter_id == current_user.id
+
+
+def can_view_all(current_user):
+    return is_reviewer(current_user)
+
+
+def can_edit_expense(expense, current_user):
+    if is_admin(current_user):
         return True
-    return expense.submitter_id == current_user.id and expense.status in [ExpenseStatus.DRAFT, ExpenseStatus.REJECTED]
+    if is_submitter(expense, current_user) and expense.status in [ExpenseStatus.DRAFT, ExpenseStatus.REJECTED]:
+        return True
+    return False
+
+
+def can_delete_expense(expense, current_user):
+    if is_admin(current_user):
+        return True
+    if is_submitter(expense, current_user) and expense.status == ExpenseStatus.DRAFT:
+        return True
+    return False
+
+
+def can_submit_expense(expense, current_user):
+    return is_submitter(expense, current_user) and expense.status in [ExpenseStatus.DRAFT, ExpenseStatus.REJECTED]
+
+
+def can_approve_expense(expense, current_user):
+    return is_reviewer(current_user) and expense.status == ExpenseStatus.SUBMITTED
+
+
+def can_reject_expense(expense, current_user):
+    return is_reviewer(current_user) and expense.status == ExpenseStatus.SUBMITTED
+
+
+def can_archive_expense(expense, current_user):
+    return is_reviewer(current_user) and expense.status == ExpenseStatus.APPROVED
 
 
 @router.get("", response_model=List[ExpenseOut])
@@ -29,7 +71,7 @@ def list_expenses(
     current_user=Depends(get_current_user)
 ):
     q = db.query(Expense).order_by(Expense.created_at.desc())
-    if not can_manage_all(current_user):
+    if not can_view_all(current_user):
         q = q.filter(Expense.submitter_id == current_user.id)
     if vehicle_id:
         q = q.filter(Expense.vehicle_id == vehicle_id)
@@ -45,7 +87,7 @@ def get_expense(expense_id: int, db: Session = Depends(get_db), current_user=Dep
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
         raise HTTPException(status_code=404, detail="费用记录不存在")
-    if not can_manage_all(current_user) and e.submitter_id != current_user.id:
+    if not can_view_all(current_user) and not is_submitter(e, current_user):
         raise HTTPException(status_code=403, detail="无权查看")
     return e
 
@@ -64,7 +106,7 @@ def update_expense(expense_id: int, data: ExpenseUpdate, db: Session = Depends(g
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
         raise HTTPException(status_code=404, detail="费用记录不存在")
-    if not can_edit(e, current_user):
+    if not can_edit_expense(e, current_user):
         raise HTTPException(status_code=403, detail="无权编辑")
     update_data = data.dict(exclude_unset=True)
     for k, v in update_data.items():
@@ -79,9 +121,9 @@ def delete_expense(expense_id: int, db: Session = Depends(get_db), current_user=
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
         raise HTTPException(status_code=404, detail="费用记录不存在")
-    if e.status != ExpenseStatus.DRAFT:
+    if not is_admin(current_user) and e.status != ExpenseStatus.DRAFT:
         raise HTTPException(status_code=400, detail="仅草稿状态可删除")
-    if not can_manage_all(current_user) and e.submitter_id != current_user.id:
+    if not can_delete_expense(e, current_user):
         raise HTTPException(status_code=403, detail="无权删除")
     db.delete(e)
     db.commit()
@@ -93,10 +135,10 @@ def submit_expense(expense_id: int, db: Session = Depends(get_db), current_user=
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
         raise HTTPException(status_code=404, detail="费用记录不存在")
+    if not can_submit_expense(e, current_user):
+        raise HTTPException(status_code=403, detail="无权提交")
     if e.status not in [ExpenseStatus.DRAFT, ExpenseStatus.REJECTED]:
         raise HTTPException(status_code=400, detail="当前状态不可提交")
-    if not can_manage_all(current_user) and e.submitter_id != current_user.id:
-        raise HTTPException(status_code=403, detail="无权提交")
     e.status = ExpenseStatus.SUBMITTED
     e.submitted_at = datetime.now()
     e.reject_reason = None
@@ -107,7 +149,7 @@ def submit_expense(expense_id: int, db: Session = Depends(get_db), current_user=
 
 @router.post("/{expense_id}/approve", response_model=ExpenseOut)
 def approve_expense(expense_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    if not can_manage_all(current_user):
+    if not is_reviewer(current_user):
         raise HTTPException(status_code=403, detail="无权审核")
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
@@ -124,7 +166,7 @@ def approve_expense(expense_id: int, db: Session = Depends(get_db), current_user
 
 @router.post("/{expense_id}/reject", response_model=ExpenseOut)
 def reject_expense(expense_id: int, data: ExpenseReject, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    if not can_manage_all(current_user):
+    if not is_reviewer(current_user):
         raise HTTPException(status_code=403, detail="无权驳回")
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:
@@ -142,7 +184,7 @@ def reject_expense(expense_id: int, data: ExpenseReject, db: Session = Depends(g
 
 @router.post("/{expense_id}/archive", response_model=ExpenseOut)
 def archive_expense(expense_id: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    if not can_manage_all(current_user):
+    if not is_reviewer(current_user):
         raise HTTPException(status_code=403, detail="无权归档")
     e = db.query(Expense).filter(Expense.id == expense_id).first()
     if not e:

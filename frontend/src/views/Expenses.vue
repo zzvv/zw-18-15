@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="toolbar">
-      <el-button type="primary" @click="openCreateDialog()" v-if="!canManageExpenses">新增费用</el-button>
+      <el-button type="primary" @click="openCreateDialog()" v-if="isSubmitterRole">新增费用</el-button>
       <el-select v-model="filterStatus" placeholder="状态筛选" clearable style="width: 140px; margin-left: 12px;">
         <el-option label="草稿" value="draft" />
         <el-option label="已提交" value="submitted" />
@@ -40,7 +40,7 @@
         <template #default="{ row }">{{ row.submitter?.real_name || '-' }}</template>
       </el-table-column>
       <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column label="操作" width="280" fixed="right">
         <template #default="{ row }">
           <el-button size="small" link type="primary" @click="viewDetail(row)">详情</el-button>
           <template v-if="canEdit(row)">
@@ -102,7 +102,7 @@
     <el-dialog v-model="rejectDialogVisible" title="驳回费用" width="420px">
       <el-form label-width="80px">
         <el-form-item label="驳回原因">
-          <el-input v-model="rejectReason" type="textarea" :rows="4" placeholder="请输入驳回原因" />
+          <el-input v-model="rejectReason" type="textarea" :rows="4" placeholder="请输入驳回原因，提交人将看到此说明并可重新提交" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -111,7 +111,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="detailDialogVisible" title="费用详情" width="520px">
+    <el-dialog v-model="detailDialogVisible" title="费用详情" width="560px">
       <el-descriptions :column="2" border size="small" v-if="currentExpense">
         <el-descriptions-item label="车辆">{{ currentExpense.vehicle?.plate_no || '-' }}</el-descriptions-item>
         <el-descriptions-item label="类型">{{ typeLabel(currentExpense.expense_type) }}</el-descriptions-item>
@@ -174,7 +174,10 @@ const editId = ref(null)
 const rejectReason = ref('')
 const currentExpense = ref(null)
 
-const canManageExpenses = computed(() => userStore.canManageExpenses)
+const isAdmin = computed(() => userStore.isAdmin)
+const isFinance = computed(() => userStore.isFinance)
+const isReviewer = computed(() => isAdmin.value || isFinance.value)
+const isSubmitterRole = computed(() => !isReviewer.value)
 
 const filteredList = computed(() => {
   let result = list.value
@@ -236,26 +239,38 @@ function isOwnExpense(row) {
 }
 
 function canEdit(row) {
-  if (canManageExpenses.value) return false
+  if (isAdmin.value) {
+    return true
+  }
+  if (isFinance.value) {
+    return false
+  }
   return isOwnExpense(row) && (row.status === 'draft' || row.status === 'rejected')
 }
 
 function canDelete(row) {
-  if (canManageExpenses.value) return false
+  if (isAdmin.value) {
+    return true
+  }
+  if (isFinance.value) {
+    return false
+  }
   return isOwnExpense(row) && row.status === 'draft'
 }
 
 function canSubmit(row) {
-  if (canManageExpenses.value) return false
+  if (isReviewer.value) {
+    return false
+  }
   return isOwnExpense(row) && (row.status === 'draft' || row.status === 'rejected')
 }
 
 function canApprove(row) {
-  return canManageExpenses.value && row.status === 'submitted'
+  return isReviewer.value && row.status === 'submitted'
 }
 
 function canArchive(row) {
-  return canManageExpenses.value && row.status === 'approved'
+  return isReviewer.value && row.status === 'approved'
 }
 
 async function load() {
@@ -293,7 +308,8 @@ async function submitForm() {
 
 async function handleDelete(row) {
   try {
-    await ElMessageBox.confirm('确定要删除这条费用记录吗？', '提示', { type: 'warning' })
+    const msg = isAdmin.value ? '确定要删除这条费用记录吗？管理员可删除任何状态的记录。' : '确定要删除这条费用记录吗？'
+    await ElMessageBox.confirm(msg, '提示', { type: 'warning' })
     await deleteExpense(row.id)
     ElMessage.success('删除成功')
     await load()
@@ -304,7 +320,7 @@ async function handleSubmit(row) {
   try {
     await ElMessageBox.confirm('确定提交这条费用记录进行审核吗？', '提示', { type: 'info' })
     await submitExpense(row.id)
-    ElMessage.success('提交成功')
+    ElMessage.success('提交成功，等待财务审核')
     await load()
   } catch {}
 }
@@ -330,7 +346,7 @@ async function confirmReject() {
     return
   }
   await rejectExpense(editId.value, { reject_reason: rejectReason.value })
-  ElMessage.success('已驳回')
+  ElMessage.success('已驳回，提交人将收到驳回原因并可重新提交')
   rejectDialogVisible.value = false
   await load()
 }
@@ -358,7 +374,7 @@ async function submitFromDetail() {
   try {
     await ElMessageBox.confirm('确定提交这条费用记录进行审核吗？', '提示', { type: 'info' })
     await submitExpense(currentExpense.value.id)
-    ElMessage.success('提交成功')
+    ElMessage.success('提交成功，等待财务审核')
     detailDialogVisible.value = false
     await load()
   } catch {}
